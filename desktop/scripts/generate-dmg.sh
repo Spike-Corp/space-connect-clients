@@ -102,6 +102,7 @@ iconutil -c icns "$ICONSET" -o "$BUNDLE/Contents/Resources/spaceconnect.icns" ||
 if [ "$SIGNING_IDENTITY" != "" ]; then
   echo Signing app bundle
   codesign --force --deep --options runtime --timestamp --sign "$SIGNING_IDENTITY" "$BUNDLE" || fail "Signing failed!"
+  codesign --force --options runtime --timestamp --entitlements "$SOURCE_ROOT/app/macos.entitlements" --sign "$SIGNING_IDENTITY" "$BUNDLE" || fail "Signing with entitlements failed!"
 else
   echo "Applying an ad-hoc signature for this test build (not a Developer ID signature)"
   codesign --force --deep --sign - "$BUNDLE" || fail "Ad-hoc signing failed!"

@@ -39,7 +39,9 @@ lrelease app/languages/qml_pt_BR.ts app/languages/qml_pt.ts
 
 version=$(tr -d '[:space:]' < app/version.txt)
 for product in "${products[@]}"; do
-  (unset SIGNING_IDENTITY SIGNING_PROVIDER_SHORTNAME NOTARY_KEYCHAIN_PROFILE
+  (if [[ "${MACOS_SIGNED_RELEASE:-}" != 1 ]]; then
+     unset SIGNING_IDENTITY SIGNING_PROVIDER_SHORTNAME NOTARY_KEYCHAIN_PROFILE
+   fi
    bash scripts/generate-dmg.sh Release "$product")
   case "$product" in
     SpaceConnect) installer_dir=build/installer-Release ;;
@@ -50,5 +52,11 @@ for product in "${products[@]}"; do
   bash scripts/verify-macos-dmg.sh "$dmg" "$product" "$version"
   install -m 0644 "$dmg" "$out/$name"
   (cd "$out" && shasum -a 256 "$name" > "$name.sha256")
-  printf 'Instalador verificado (prévia, sem notarização): %s/%s\n' "$out" "$name"
+  if [[ "${MACOS_SIGNED_RELEASE:-}" == 1 ]]; then
+    xcrun stapler validate "$out/$name"
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$out/$name"
+    printf 'Instalador assinado e notarizado: %s/%s\n' "$out" "$name"
+  else
+    printf 'Instalador verificado (prévia, sem notarização): %s/%s\n' "$out" "$name"
+  fi
 done
