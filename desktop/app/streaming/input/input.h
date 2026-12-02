@@ -102,6 +102,13 @@ public:
 
     void raiseAllKeys();
     void suspendForMenu();
+
+    // macOS: Cmd reaches the VM as Ctrl (Cmd+C -> Ctrl+C). Always off elsewhere.
+    void setCmdAsCtrl(bool enabled);
+    bool cmdAsCtrl() const { return m_CmdAsCtrl; }
+
+    // Sends a Windows key combo from the side menu (press in order, release in reverse).
+    void sendKeyCombo(int index);
     void handleTouchTimerEvent(const SDL_Event& event);
 
     void notifyMouseLeave();
@@ -179,6 +186,7 @@ private:
     QString m_OldIgnoreDevicesExcept;
     QStringList m_IgnoreDeviceGuids;
     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
+    bool m_CmdAsCtrl = false;
     int m_MouseCursorCapturedVisibilityState;
 
     struct {

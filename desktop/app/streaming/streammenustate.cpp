@@ -7,6 +7,66 @@ Uint32 StreamMenuState::fullscreenFlags(Uint32 requested, bool controlsAvailable
             ? Uint32(SDL_WINDOW_FULLSCREEN_DESKTOP) : requested;
 }
 
+SDL_Event StreamMenuState::actionEvent(Uint32 sessionId, Action action, int argument)
+{
+    SDL_Event result{};
+    result.type = SDL_USEREVENT;
+    result.user.code = ActionEventCode;
+    result.user.windowID = sessionId;
+    result.user.data1 = reinterpret_cast<void*>(static_cast<uintptr_t>(action));
+    result.user.data2 = reinterpret_cast<void*>(static_cast<intptr_t>(argument));
+    return result;
+}
+
+bool StreamMenuState::action(const SDL_Event& event, Uint32 sessionId, Action& action, int& argument)
+{
+    if (event.type != SDL_USEREVENT || event.user.code != ActionEventCode || event.user.windowID != sessionId)
+        return false;
+    const auto value = reinterpret_cast<uintptr_t>(event.user.data1);
+    if (value > ActionToggleHidden) return false;
+    action = static_cast<Action>(value);
+    argument = static_cast<int>(reinterpret_cast<intptr_t>(event.user.data2));
+    return true;
+}
+
+Uint32 StreamMenuState::sdlFlagsForMode(int mode, bool exclusiveAvailable)
+{
+    switch (mode) {
+    case ModeFullscreen:
+        return exclusiveAvailable ? Uint32(SDL_WINDOW_FULLSCREEN) : Uint32(SDL_WINDOW_FULLSCREEN_DESKTOP);
+    case ModeFullscreenDesktop:
+        return SDL_WINDOW_FULLSCREEN_DESKTOP;
+    default:
+        return 0;
+    }
+}
+
+int StreamMenuState::modeForWindowFlags(Uint32 windowFlags)
+{
+    if ((windowFlags & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP) return ModeFullscreenDesktop;
+    if (windowFlags & SDL_WINDOW_FULLSCREEN) return ModeFullscreen;
+    return ModeWindowed;
+}
+
+bool StreamMenuState::menuSupported(const QString& qtPlatformName)
+{
+    // Wayland/eglfs cannot place a separate window over the stream.
+    return qtPlatformName == QStringLiteral("windows") || qtPlatformName == QStringLiteral("xcb")
+            || qtPlatformName == QStringLiteral("cocoa");
+}
+
+bool StreamMenuState::guestsSectionAvailable(bool hasController, bool ownerSession)
+{
+    return hasController && ownerSession;
+}
+
+bool StreamMenuState::handleVisible(const Visibility& v)
+{
+    // Exclusive fullscreen would flip video modes if a Qt window took focus.
+    return v.supported && !v.userHidden && v.firstFrame && v.revealed && !v.minimized
+            && !v.exclusiveFullscreen && (v.streamFocused || v.open);
+}
+
 SDL_Event StreamMenuState::event(Uint32 sessionId, Command command)
 {
     SDL_Event result{};

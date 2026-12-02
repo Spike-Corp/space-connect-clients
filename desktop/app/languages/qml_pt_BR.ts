@@ -3357,6 +3357,26 @@ Se só quer tirar o atalho deste app sem apagar a VM, use &quot;Delete PC&quot; 
         <source>Automatically detect blocked connections (Recommended)</source>
         <translation>Detectar automaticamente conexões bloqueadas (Recomendado)</translation>
     </message>
+    <message>
+        <source>Hide the stream side menu</source>
+        <translation>Ocultar o menu lateral do stream</translation>
+    </message>
+    <message>
+        <source>Hides the side menu (Windows keys, screen, guests) shown while streaming. You can also toggle it live with Cmd+Shift+M.</source>
+        <translation>Oculta o menu lateral (teclas do Windows, tela, convidados) durante o stream. Também dá para alternar ao vivo com Cmd+Shift+M.</translation>
+    </message>
+    <message>
+        <source>Hides the side menu (Windows keys, screen, guests) shown while streaming. You can also toggle it live with Ctrl+Alt+Shift+H.</source>
+        <translation>Oculta o menu lateral (teclas do Windows, tela, convidados) durante o stream. Também dá para alternar ao vivo com Ctrl+Alt+Shift+H.</translation>
+    </message>
+    <message>
+        <source>Cmd works as Ctrl in the remote Windows</source>
+        <translation>Cmd funciona como Ctrl no Windows remoto</translation>
+    </message>
+    <message>
+        <source>Cmd+C, Cmd+V, Cmd+Z… arrive as Ctrl+C, Ctrl+V, Ctrl+Z. Turn off to use Cmd as the Windows key. Option is always Alt.</source>
+        <translation>Cmd+C, Cmd+V, Cmd+Z… chegam como Ctrl+C, Ctrl+V, Ctrl+Z. Desligue para usar o Cmd como tecla Windows. Option é sempre Alt.</translation>
+    </message>
 </context>
 <context>
     <name>StreamGuestController</name>
@@ -3548,6 +3568,118 @@ Se só quer tirar o atalho deste app sem apagar a VM, use &quot;Delete PC&quot; 
     <message>
         <source>Hides the guests icon during the stream. Show it again with Ctrl+Alt+Shift+H or in Settings.</source>
         <translation>Oculta o ícone de convidados durante a transmissão. Mostre de novo com Ctrl+Alt+Shift+H ou nas Configurações.</translation>
+    </message>
+    <message>
+        <source>Space Connect — Menu</source>
+        <translation>Space Connect — Menu</translation>
+    </message>
+    <message>
+        <source>Stream menu</source>
+        <translation>Menu do stream</translation>
+    </message>
+    <message>
+        <source>Stream menu · %1 · hide: %2</source>
+        <translation>Menu do stream · %1 · ocultar: %2</translation>
+    </message>
+    <message>
+        <source>Windows keys</source>
+        <translation>Teclas do Windows</translation>
+    </message>
+    <message>
+        <source>Sent to the machine: %1</source>
+        <translation>Enviado para a máquina: %1</translation>
+    </message>
+    <message>
+        <source>Sends the keys to the remote Windows, even when your computer would keep them.</source>
+        <translation>Envia as teclas para o Windows da máquina, mesmo as que o seu computador seguraria.</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Tela</translation>
+    </message>
+    <message>
+        <source>Fullscreen</source>
+        <translation>Tela cheia</translation>
+    </message>
+    <message>
+        <source>Exclusive: hides this menu. Back with %1</source>
+        <translation>Exclusiva: esconde este menu. Volte com %1</translation>
+    </message>
+    <message>
+        <source>Borderless fullscreen window</source>
+        <translation>Janela em tela cheia</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Janela</translation>
+    </message>
+    <message>
+        <source>Mac keyboard</source>
+        <translation>Teclado do Mac</translation>
+    </message>
+    <message>
+        <source>Cmd works as Ctrl</source>
+        <translation>Cmd funciona como Ctrl</translation>
+    </message>
+    <message>
+        <source>On: Cmd+C, Cmd+V, Cmd+Z… reach Windows as Ctrl. Off: Cmd is the Windows key. Option is always Alt.</source>
+        <translation>Ligado: Cmd+C, Cmd+V, Cmd+Z… chegam no Windows como Ctrl. Desligado: Cmd vira a tecla Windows. Option é sempre Alt.</translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation>Sessão</translation>
+    </message>
+    <message>
+        <source>Leave stream</source>
+        <translation>Sair do stream</translation>
+    </message>
+    <message>
+        <source>Disconnects; the machine stays on · %1</source>
+        <translation>Desconecta; a máquina continua ligada · %1</translation>
+    </message>
+    <message>
+        <source>Hide this menu</source>
+        <translation>Ocultar este menu</translation>
+    </message>
+    <message>
+        <source>Show it again with %1 or in Settings</source>
+        <translation>Mostre de novo com %1 ou nas Configurações</translation>
+    </message>
+    <message>
+        <source>Shortcuts</source>
+        <translation>Atalhos</translation>
+    </message>
+    <message>
+        <source>Show/hide this menu</source>
+        <translation>Mostrar/ocultar este menu</translation>
+    </message>
+    <message>
+        <source>Open/close the panel</source>
+        <translation>Abrir/fechar o painel</translation>
+    </message>
+    <message>
+        <source>Fullscreen / window</source>
+        <translation>Tela cheia / janela</translation>
+    </message>
+    <message>
+        <source>Release mouse and keyboard</source>
+        <translation>Soltar mouse e teclado</translation>
+    </message>
+    <message>
+        <source>Mouse mode</source>
+        <translation>Modo do mouse</translation>
+    </message>
+    <message>
+        <source>Type clipboard text</source>
+        <translation>Digitar o texto copiado</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>Estatísticas</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>Minimizar</translation>
     </message>
 </context>
 <context>
@@ -4006,6 +4138,57 @@ Se só quer tirar o atalho deste app sem apagar a VM, use &quot;Delete PC&quot; 
     <message>
         <source>Could not forward microphone audio. Check the input device and the host connection.</source>
         <translation>Não foi possível enviar o áudio do microfone. Confira o dispositivo de entrada e a conexão com a máquina.</translation>
+    </message>
+</context>
+<context>
+    <name>StreamKeys</name>
+    <message>
+        <source>Start menu</source>
+        <translation>Iniciar</translation>
+    </message>
+    <message>
+        <source>Show desktop</source>
+        <translation>Mostrar área de trabalho</translation>
+    </message>
+    <message>
+        <source>File Explorer</source>
+        <translation>Explorador de Arquivos</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Executar</translation>
+    </message>
+    <message>
+        <source>Task view</source>
+        <translation>Visão de tarefas</translation>
+    </message>
+    <message>
+        <source>Switch window</source>
+        <translation>Trocar de janela</translation>
+    </message>
+    <message>
+        <source>Close window</source>
+        <translation>Fechar janela</translation>
+    </message>
+    <message>
+        <source>Escape</source>
+        <translation>Esc</translation>
+    </message>
+    <message>
+        <source>Security options</source>
+        <translation>Opções de segurança</translation>
+    </message>
+    <message>
+        <source>Task Manager</source>
+        <translation>Gerenciador de Tarefas</translation>
+    </message>
+    <message>
+        <source>Screenshot of an area</source>
+        <translation>Print de uma área</translation>
+    </message>
+    <message>
+        <source>Print Screen</source>
+        <translation>Print Screen</translation>
     </message>
 </context>
 </TS>

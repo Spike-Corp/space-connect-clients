@@ -141,6 +141,7 @@ public:
     Q_PROPERTY(QString micCaptureDeviceName MEMBER micCaptureDeviceName NOTIFY micCaptureDeviceNameChanged)
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
     Q_PROPERTY(bool hideStreamGuestMenu MEMBER hideStreamGuestMenu NOTIFY hideStreamGuestMenuChanged)
+    Q_PROPERTY(bool macCmdAsCtrl MEMBER macCmdAsCtrl NOTIFY macCmdAsCtrlChanged)
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
 
     Q_INVOKABLE bool retranslate();
@@ -184,6 +185,8 @@ public:
     Language language;
     CaptureSysKeysMode captureSysKeysMode;
     bool hideStreamGuestMenu;
+    // macOS only: Cmd reaches the Windows VM as Ctrl (Cmd+C -> Ctrl+C). Ignored elsewhere.
+    bool macCmdAsCtrl;
 
 signals:
     void displayModeChanged();
@@ -217,6 +220,7 @@ signals:
     void swapFaceButtonsChanged();
     void captureSysKeysModeChanged();
     void hideStreamGuestMenuChanged();
+    void macCmdAsCtrlChanged();
     void keepAwakeChanged();
     void enableMicForwardingChanged();
     void micCaptureDeviceNameChanged();

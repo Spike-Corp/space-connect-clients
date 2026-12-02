@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "../streaming/streammenustate.h"
+#include "../streaming/streamkeys.h"
 
 class StreamMenuTest : public QObject
 {
@@ -146,6 +147,143 @@ private slots:
         QCOMPARE(action, StreamMenuState::Toggle);
         event.user.code = 0;
         QVERIFY(!StreamMenuState::command(event, 41, action));
+    }
+
+    // ---- Windows key combos sent from the side menu ----
+    void comboTableHasTheRequiredWindowsCommands() {
+        const char* required[] = {"win", "win_d", "win_e", "win_r", "win_tab", "alt_tab", "alt_f4", "esc",
+                                  "ctrl_alt_del", "ctrl_shift_esc", "win_shift_s", "print_screen"};
+        for (const char* id : required) QVERIFY2(StreamKeys::indexOf(id) >= 0, id);
+        QCOMPARE(StreamKeys::indexOf("win_l"), -1);
+        QSet<QString> ids;
+        for (const auto& combo : StreamKeys::combos()) {
+            QVERIFY(!combo.keys.isEmpty());
+            QVERIFY(QString::fromLatin1(combo.label).size() > 0);
+            QVERIFY(QString::fromLatin1(combo.keysText).size() > 0);
+            QVERIFY2(!ids.contains(combo.id), combo.id);
+            ids.insert(combo.id);
+        }
+    }
+
+    void comboPressesInOrderAndReleasesInReverseWithCorrectModifiers() {
+        using S = StreamKeys::Stroke;
+        const auto cad = StreamKeys::strokes(StreamKeys::combos()[StreamKeys::indexOf("ctrl_alt_del")]);
+        const QVector<S> expectedCad = {
+            {0xA2, true, 0x02}, {0xA4, true, 0x06}, {0x2E, true, 0x06},
+            {0x2E, false, 0x06}, {0xA4, false, 0x02}, {0xA2, false, 0x00}};
+        QCOMPARE(cad, expectedCad);
+        const auto winShiftS = StreamKeys::strokes(StreamKeys::combos()[StreamKeys::indexOf("win_shift_s")]);
+        const QVector<S> expectedSnip = {
+            {0x5B, true, 0x08}, {0xA0, true, 0x09}, {0x53, true, 0x09},
+            {0x53, false, 0x09}, {0xA0, false, 0x08}, {0x5B, false, 0x00}};
+        QCOMPARE(winShiftS, expectedSnip);
+        const auto start = StreamKeys::strokes(StreamKeys::combos()[StreamKeys::indexOf("win")]);
+        const QVector<S> expectedStart = {{0x5B, true, 0x08}, {0x5B, false, 0x00}};
+        QCOMPARE(start, expectedStart);
+        const auto print = StreamKeys::strokes(StreamKeys::combos()[StreamKeys::indexOf("print_screen")]);
+        const QVector<S> expectedPrint = {{0x2C, true, 0x00}, {0x2C, false, 0x00}};
+        QCOMPARE(print, expectedPrint);
+        // Every combo ends with nothing held.
+        for (const auto& combo : StreamKeys::combos()) {
+            const auto s = StreamKeys::strokes(combo);
+            QCOMPARE(s.size(), combo.keys.size() * 2);
+            QCOMPARE(int(s.last().modifiers), 0);
+        }
+    }
+
+    // ---- macOS Cmd -> Ctrl mapping ----
+    void cmdActsAsCtrlWhenEnabled() {
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LGUI, true, false)), 0x02);
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LGUI, true, true)), 0x02);
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_RGUI | KMOD_LSHIFT, true, true)), 0x03);
+        QCOMPARE(StreamKeys::guiKeyCode(SDL_SCANCODE_LGUI, true, false), short(0xA2));
+        QCOMPARE(StreamKeys::guiKeyCode(SDL_SCANCODE_RGUI, true, true), short(0xA3));
+        // Option is Alt, Ctrl stays Ctrl.
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LALT, true, true)), 0x04);
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LCTRL | KMOD_LGUI, true, false)), 0x02);
+    }
+
+    void cmdKeepsMoonlightWinBehaviourWhenDisabled() {
+        // Moonlight: GUI is the Win key only while system keys are captured, otherwise dropped.
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LGUI, false, true)), 0x08);
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LGUI, false, false)), 0x00);
+        QCOMPARE(StreamKeys::guiKeyCode(SDL_SCANCODE_LGUI, false, true), short(0x5B));
+        QCOMPARE(StreamKeys::guiKeyCode(SDL_SCANCODE_RGUI, false, true), short(0x5C));
+        QCOMPARE(StreamKeys::guiKeyCode(SDL_SCANCODE_LGUI, false, false), short(0));
+        QCOMPARE(StreamKeys::guiKeyCode(SDL_SCANCODE_A, true, true), short(0));
+        QCOMPARE(int(StreamKeys::mapModifiers(KMOD_LCTRL | KMOD_LALT | KMOD_LSHIFT, false, false)), 0x07);
+    }
+
+    void menuVisibilityHotkeyIsCmdShiftMOnMacAndCtrlAltShiftHEverywhere() {
+        QVERIFY(StreamKeys::isMenuVisibilityHotkey(SDLK_m, SDL_SCANCODE_M, KMOD_LGUI | KMOD_LSHIFT, true));
+        QVERIFY(!StreamKeys::isMenuVisibilityHotkey(SDLK_m, SDL_SCANCODE_M, KMOD_LGUI | KMOD_LSHIFT, false));
+        QVERIFY(!StreamKeys::isMenuVisibilityHotkey(SDLK_m, SDL_SCANCODE_M, KMOD_LGUI, true));
+        // Ctrl+Alt+Shift+M stays Moonlight's mouse-mode toggle.
+        QVERIFY(!StreamKeys::isMenuVisibilityHotkey(SDLK_m, SDL_SCANCODE_M, KMOD_LCTRL | KMOD_LALT | KMOD_LSHIFT, true));
+        QVERIFY(StreamKeys::isMenuVisibilityHotkey(SDLK_h, SDL_SCANCODE_H, KMOD_LCTRL | KMOD_LALT | KMOD_LSHIFT, false));
+        QVERIFY(StreamKeys::isMenuVisibilityHotkey(SDLK_h, SDL_SCANCODE_H, KMOD_LCTRL | KMOD_LALT | KMOD_LSHIFT, true));
+        QVERIFY(!StreamKeys::isMenuVisibilityHotkey(SDLK_h, SDL_SCANCODE_H, KMOD_LCTRL | KMOD_LSHIFT, false));
+        // Non-latin layout: physical M key still works.
+        QVERIFY(StreamKeys::isMenuVisibilityHotkey(SDLK_UNKNOWN, SDL_SCANCODE_M, KMOD_RGUI | KMOD_RSHIFT, true));
+    }
+
+    // ---- Menu visibility rules (every session gets the menu; guests section is owner-only) ----
+    void menuIsOfferedOnPositionedWindowSystemsForEverySession() {
+        QVERIFY(StreamMenuState::menuSupported(QStringLiteral("windows")));
+        QVERIFY(StreamMenuState::menuSupported(QStringLiteral("xcb")));
+        QVERIFY(StreamMenuState::menuSupported(QStringLiteral("cocoa")));
+        QVERIFY(!StreamMenuState::menuSupported(QStringLiteral("wayland")));
+        QVERIFY(!StreamMenuState::menuSupported(QStringLiteral("eglfs")));
+        QVERIFY(!StreamMenuState::menuSupported(QStringLiteral("offscreen")));
+    }
+
+    void handleVisibilityRules() {
+        StreamMenuState::Visibility v;
+        v.supported = v.firstFrame = v.revealed = v.streamFocused = true;
+        QVERIFY(StreamMenuState::handleVisible(v));
+        auto hidden = v; hidden.userHidden = true;
+        QVERIFY(!StreamMenuState::handleVisible(hidden));
+        auto unfocused = v; unfocused.streamFocused = false;
+        QVERIFY(!StreamMenuState::handleVisible(unfocused));
+        unfocused.open = true;
+        QVERIFY(StreamMenuState::handleVisible(unfocused));
+        auto minimized = v; minimized.minimized = true;
+        QVERIFY(!StreamMenuState::handleVisible(minimized));
+        auto exclusive = v; exclusive.exclusiveFullscreen = true;
+        QVERIFY(!StreamMenuState::handleVisible(exclusive));
+        auto early = v; early.firstFrame = false;
+        QVERIFY(!StreamMenuState::handleVisible(early));
+        auto unsupported = v; unsupported.supported = false;
+        QVERIFY(!StreamMenuState::handleVisible(unsupported));
+    }
+
+    void guestsSectionIsOwnerOnly() {
+        QVERIFY(StreamMenuState::guestsSectionAvailable(true, true));
+        QVERIFY(!StreamMenuState::guestsSectionAvailable(true, false));
+        QVERIFY(!StreamMenuState::guestsSectionAvailable(false, false));
+    }
+
+    // ---- Window modes from the "Tela" section ----
+    void windowModesMapToSdlFlags() {
+        QCOMPARE(StreamMenuState::sdlFlagsForMode(StreamMenuState::ModeFullscreen, true), Uint32(SDL_WINDOW_FULLSCREEN));
+        QCOMPARE(StreamMenuState::sdlFlagsForMode(StreamMenuState::ModeFullscreen, false), Uint32(SDL_WINDOW_FULLSCREEN_DESKTOP));
+        QCOMPARE(StreamMenuState::sdlFlagsForMode(StreamMenuState::ModeFullscreenDesktop, true), Uint32(SDL_WINDOW_FULLSCREEN_DESKTOP));
+        QCOMPARE(StreamMenuState::sdlFlagsForMode(StreamMenuState::ModeWindowed, true), Uint32(0));
+        QCOMPARE(StreamMenuState::modeForWindowFlags(SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN), int(StreamMenuState::ModeFullscreen));
+        QCOMPARE(StreamMenuState::modeForWindowFlags(SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_SHOWN), int(StreamMenuState::ModeFullscreenDesktop));
+        QCOMPARE(StreamMenuState::modeForWindowFlags(SDL_WINDOW_SHOWN), int(StreamMenuState::ModeWindowed));
+    }
+
+    void menuActionEventsCarryTheirArgumentAndSession() {
+        SDL_Event e = StreamMenuState::actionEvent(7, StreamMenuState::ActionSendKeys, 3);
+        StreamMenuState::Action action;
+        int arg = -1;
+        QVERIFY(StreamMenuState::action(e, 7, action, arg));
+        QCOMPARE(action, StreamMenuState::ActionSendKeys);
+        QCOMPARE(arg, 3);
+        QVERIFY(!StreamMenuState::action(e, 8, action, arg));
+        StreamMenuState::Command command;
+        QVERIFY(!StreamMenuState::command(e, 7, command));
     }
 
     void placementHandlesScaledAndNegativeOriginDisplays_data() {

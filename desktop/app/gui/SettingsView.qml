@@ -1402,7 +1402,7 @@ Flickable {
 
                 SpaceCheckBox {
                     id: hideGuestMenuCheck
-                    text: qsTr("Hide guest menu during stream")
+                    text: qsTr("Hide the stream side menu")
                     checked: StreamingPreferences.hideStreamGuestMenu
                     onToggled: StreamingPreferences.hideStreamGuestMenu = checked
                     width: parent.width
@@ -1410,7 +1410,23 @@ Flickable {
                     ToolTip.delay: 1000
                     ToolTip.timeout: 6000
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Hides the floating guests icon that appears while streaming. You can also toggle it live with Ctrl+Alt+Shift+H.")
+                    ToolTip.text: Qt.platform.os === "osx" || Qt.platform.os === "macos"
+                                  ? qsTr("Hides the side menu (Windows keys, screen, guests) shown while streaming. You can also toggle it live with Cmd+Shift+M.")
+                                  : qsTr("Hides the side menu (Windows keys, screen, guests) shown while streaming. You can also toggle it live with Ctrl+Alt+Shift+H.")
+                }
+
+                SpaceCheckBox {
+                    id: macCmdAsCtrlCheck
+                    visible: Qt.platform.os === "osx" || Qt.platform.os === "macos"
+                    text: qsTr("Cmd works as Ctrl in the remote Windows")
+                    checked: StreamingPreferences.macCmdAsCtrl
+                    onToggled: StreamingPreferences.macCmdAsCtrl = checked
+                    width: parent.width
+                    hoverEnabled: true
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 6000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Cmd+C, Cmd+V, Cmd+Z… arrive as Ctrl+C, Ctrl+V, Ctrl+Z. Turn off to use Cmd as the Windows key. Option is always Alt.")
                 }
 
                 Label {

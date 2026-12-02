@@ -11,4 +11,4 @@ unix {
 win32 {
     INCLUDEPATH += $$PWD/../../libs/windows/include $$PWD/../../libs/windows/include/x64
 }
-SOURCES += stream_menu_test.cpp ../streaming/streammenustate.cpp
+SOURCES += stream_menu_test.cpp ../streaming/streammenustate.cpp ../streaming/streamkeys.cpp

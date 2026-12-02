@@ -105,6 +105,10 @@ class Session : public QObject
     Q_PROPERTY(bool streamMenuVisible READ streamMenuVisible NOTIFY streamMenuChanged)
     Q_PROPERTY(bool streamMenuOpen READ streamMenuOpen NOTIFY streamMenuChanged)
     Q_PROPERTY(bool streamGuestMenuHidden READ streamGuestMenuHidden NOTIFY streamMenuChanged)
+    Q_PROPERTY(QVariantList streamKeyCombos READ streamKeyCombos CONSTANT)
+    Q_PROPERTY(int streamWindowMode READ streamWindowMode NOTIFY streamMenuChanged)
+    Q_PROPERTY(bool exclusiveFullscreenAvailable READ exclusiveFullscreenAvailable CONSTANT)
+    Q_PROPERTY(bool cmdAsCtrl READ cmdAsCtrl NOTIFY streamMenuChanged)
 
     friend class SdlInputHandler;
     friend class DeferredSessionCleanupTask;
@@ -128,7 +132,9 @@ public:
     QRect streamMenuBounds() const { return m_StreamMenuBounds; }
     bool streamMenuVisible() const { return m_StreamMenuVisible; }
     bool streamMenuOpen() const { return m_StreamMenuOpen; }
-    bool streamGuestControlsAvailable() const { return m_StreamMenuAllowed.load(); }
+    // True for every session (owner or guest) on window systems that can place
+    // the side menu over the stream. The guests section inside is owner-only.
+    bool streamMenuAvailable() const { return m_StreamMenuAllowed.load(); }
     // User-settable override (persisted preference, toggled live by the in-stream
     // hotkey) that hides the guest side-menu and its edge button regardless of the
     // automatic m_StreamMenuAllowed logic.
@@ -136,6 +142,18 @@ public:
     Q_INVOKABLE void toggleStreamMenu();
     Q_INVOKABLE void closeStreamMenu(bool restoreCapture);
     Q_INVOKABLE void setStreamMenuFocused(bool focused);
+    QVariantList streamKeyCombos() const;
+    int streamWindowMode() const { return m_StreamWindowMode; }
+    static bool exclusiveFullscreenAvailable();
+    bool cmdAsCtrl() const;
+    // Side-menu actions; all of them run on the SDL loop.
+    Q_INVOKABLE void sendStreamKeyCombo(int index);
+    Q_INVOKABLE void setStreamWindowMode(int mode);
+    Q_INVOKABLE void setCmdAsCtrl(bool enabled);
+    Q_INVOKABLE void quitStream();
+    Q_INVOKABLE void toggleStreamMenuHidden();
+    // macOS: keep the menu above native (Spaces) and SDL fullscreen windows.
+    Q_INVOKABLE void prepareStreamMenuWindow(QWindow* window);
     void toggleStreamGuestMenuHidden();
 
     static
@@ -180,6 +198,9 @@ signals:
 private:
     void finishStreamControls();
     void postStreamMenuCommand(StreamMenuState::Command command);
+    void postStreamMenuAction(StreamMenuState::Action action, int argument = 0);
+    void applyStreamMenuAction(StreamMenuState::Action action, int argument);
+    void applyWindowMode(Uint32 fullScreenFlags);
     void applyStreamMenuCommand(StreamMenuState::Command command);
     void updateStreamMenu(bool force = false);
     void applyStreamMenuPresentation(const QRect& stream, const QRect& display, const QString& displayName,
@@ -308,6 +329,8 @@ private:
     bool m_MenuWindowFocused = false;
     QRect m_StreamMenuBounds;
     bool m_StreamMenuVisible = false, m_StreamMenuOpen = false;
+    int m_StreamWindowMode = StreamMenuState::ModeWindowed;
+    std::atomic_int m_StreamWindowModeLive{StreamMenuState::ModeWindowed};
     bool m_MenuGeometryWarning = false;
     NvApp m_App;
     SDL_Window* m_Window;

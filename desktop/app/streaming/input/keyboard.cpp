@@ -1,4 +1,5 @@
 #include "streaming/session.h"
+#include "streaming/streamkeys.h"
 
 #include <Limelight.h>
 #include <SDL.h>
@@ -12,6 +13,34 @@
 #define VK_F13 0x7C
 #define VK_NUMPAD0 0x60
 #endif
+
+static_assert(StreamKeys::ModShift == MODIFIER_SHIFT && StreamKeys::ModCtrl == MODIFIER_CTRL &&
+              StreamKeys::ModAlt == MODIFIER_ALT && StreamKeys::ModMeta == MODIFIER_META,
+              "StreamKeys modifier flags must match Limelight.h");
+
+void SdlInputHandler::setCmdAsCtrl(bool enabled)
+{
+#ifndef Q_OS_DARWIN
+    // PC keyboards: the GUI key is the real Win key, never remap it.
+    enabled = false;
+#endif
+    if (m_CmdAsCtrl == enabled) return;
+    // A Cmd held across the switch would be released as a different key.
+    raiseAllKeys();
+    m_CmdAsCtrl = enabled;
+}
+
+void SdlInputHandler::sendKeyCombo(int index)
+{
+    const auto& combos = StreamKeys::combos();
+    if (index < 0 || index >= combos.size()) return;
+    // Nothing physically held may leak into the synthetic combo.
+    raiseAllKeys();
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Sending side-menu key combo: %s", combos[index].id);
+    for (const auto& stroke : StreamKeys::strokes(combos[index])) {
+        LiSendKeyboardEvent(0x8000 | stroke.vk, stroke.down ? KEY_ACTION_DOWN : KEY_ACTION_UP, stroke.modifiers);
+    }
+}
 
 void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 {
@@ -165,6 +194,20 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         return;
     }
 
+    // Show/hide the whole side menu: Cmd+Shift+M on macOS, Ctrl+Alt+Shift+H everywhere.
+    // Checked first so the key press never reaches the VM.
+    if (event->state == SDL_PRESSED && m_SpecialKeyCombos[KeyComboToggleGuestMenuHidden].enabled &&
+            StreamKeys::isMenuVisibilityHotkey(event->keysym.sym, event->keysym.scancode, event->keysym.mod,
+#ifdef Q_OS_DARWIN
+                                               true
+#else
+                                               false
+#endif
+                                               )) {
+        performSpecialKeyCombo(KeyComboToggleGuestMenuHidden);
+        return;
+    }
+
     // Check for our special key combos
     if ((event->state == SDL_PRESSED) &&
             (event->keysym.mod & KMOD_CTRL) &&
@@ -197,21 +240,9 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
     }
 
     // Set modifier flags
-    modifiers = 0;
-    if (event->keysym.mod & KMOD_CTRL) {
-        modifiers |= MODIFIER_CTRL;
-    }
-    if (event->keysym.mod & KMOD_ALT) {
-        modifiers |= MODIFIER_ALT;
-    }
-    if (event->keysym.mod & KMOD_SHIFT) {
-        modifiers |= MODIFIER_SHIFT;
-    }
-    if (event->keysym.mod & KMOD_GUI) {
-        if (isSystemKeyCaptureActive()) {
-            modifiers |= MODIFIER_META;
-        }
-    }
+    // (Cmd -> Ctrl on macOS when enabled; otherwise GUI is Win only while system keys are captured.)
+    modifiers = StreamKeys::mapModifiers(event->keysym.mod, m_CmdAsCtrl,
+                                         (event->keysym.mod & KMOD_GUI) && !m_CmdAsCtrl && isSystemKeyCaptureActive());
 
     // Set keycode. We explicitly use scancode here because GFE will try to correct
     // for AZERTY layouts on the host but it depends on receiving VK_ values matching
@@ -353,16 +384,12 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 keyCode = 0xA5;
                 break;
             case SDL_SCANCODE_LGUI:
-                if (!isSystemKeyCaptureActive()) {
-                    return;
-                }
-                keyCode = 0x5B;
-                break;
             case SDL_SCANCODE_RGUI:
-                if (!isSystemKeyCaptureActive()) {
+                keyCode = StreamKeys::guiKeyCode(event->keysym.scancode, m_CmdAsCtrl,
+                                                 !m_CmdAsCtrl && isSystemKeyCaptureActive());
+                if (keyCode == 0) {
                     return;
                 }
-                keyCode = 0x5C;
                 break;
             case SDL_SCANCODE_APPLICATION:
                 keyCode = 0x5D;

@@ -1026,10 +1026,20 @@ private slots:
         QVERIFY(controller && controller->ownerSession());
         session.notifyFirstVideoFrame();
         QTRY_COMPARE_WITH_TIMEOUT(m_Host->count("POST", QStringLiteral("/stream/identity")), 1, 1000);
+        QVERIFY(menu->property("guestsAvailable").toBool());
         m_Api->logout();
         QVERIFY(!controller->ownerSession());
+        // Losing ownership hides only the guests section of the side menu.
+        QVERIFY(!menu->property("guestsAvailable").toBool());
         auto* window = qobject_cast<QQuickWindow*>(menu.data());
         QVERIFY(window && !window->isVisible());
+        // The side menu's Windows keys come from the real C++ table.
+        const QVariantList combos = menu->property("keyCombos").toList();
+        QVERIFY(combos.size() >= 12);
+        QCOMPARE(combos.first().toMap().value(QStringLiteral("id")).toString(), QStringLiteral("win"));
+        QVERIFY(!combos.first().toMap().value(QStringLiteral("label")).toString().isEmpty());
+        // Offscreen cannot position windows over the stream, so no menu here.
+        QVERIFY(!session.streamMenuAvailable());
         session.sessionFinished(0);
     }
 

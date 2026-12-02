@@ -5,6 +5,11 @@
 #include "backend/nvhttp.h"
 #include "backend/desktoplaunch.h"
 #include "backend/streamguestcontroller.h"
+#include "streaming/streamkeys.h"
+#ifdef Q_OS_DARWIN
+#include "streaming/streammenu_mac.h"
+#include <SDL_syswm.h>
+#endif
 
 #include <Limelight.h>
 #include <SDL.h>
@@ -577,6 +582,9 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
     static std::atomic<Uint32> nextMenuSerial{0};
     do { m_StreamMenuSerial = ++nextMenuSerial; } while (!m_StreamMenuSerial);
     connect(this, &Session::streamMenuPresentation, this, &Session::applyStreamMenuPresentation);
+    // The side menu (Windows keys, screen mode, session, shortcuts) is offered to
+    // every session, owner or guest; only its guests section depends on ownership.
+    m_StreamMenuAllowed.store(StreamMenuState::menuSupported(QGuiApplication::platformName()));
     QReadLocker lock(&m_Computer->lock);
     m_MicManaged = m_Computer->scOrigin == QStringLiteral("launcher")
             || m_Computer->scOrigin == QStringLiteral("friend");
@@ -608,17 +616,10 @@ void Session::initializeStreamControls(LauncherApi* launcher, quint64 account)
         return;
     m_StreamGuests = new StreamGuestController(launcher, m_Computer->scMachineId, account,
                                                m_Computer->scOrigin == QStringLiteral("launcher"), this);
-    const bool positionedWindows = QGuiApplication::platformName() == QStringLiteral("windows")
-            || QGuiApplication::platformName() == QStringLiteral("xcb");
-    m_StreamMenuAllowed.store(m_StreamGuests->ownerSession() && positionedWindows);
-    connect(m_StreamGuests, &StreamGuestController::changed, this, [this, positionedWindows]() {
-        if (m_StreamMenuAllowed.exchange(m_StreamGuests->ownerSession() && positionedWindows) &&
-                !m_StreamMenuAllowed.load()) {
-            closeStreamMenu(false);
-            m_StreamMenuVisible = m_StreamMenuOpen = false;
-            emit streamMenuChanged();
-        }
-    });
+    const bool positionedWindows = StreamMenuState::menuSupported(QGuiApplication::platformName());
+    // Losing ownership (e.g. account change) only hides the guests section; the
+    // rest of the side menu stays available to every session.
+    connect(m_StreamGuests, &StreamGuestController::changed, this, &Session::streamMenuChanged);
     connect(this, &Session::firstFramePresented, this, [this]() {
         if (!m_StreamControlsEnded.load() && !connectionCancelled(m_ConnectionCancellation))
             m_StreamGuests->start();
@@ -695,6 +696,115 @@ void Session::postStreamMenuCommand(StreamMenuState::Command command)
     SDL_Event event = StreamMenuState::event(m_StreamMenuSerial, command);
     if (SDL_PushEvent(&event) < 0)
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Could not queue stream menu command: %s", SDL_GetError());
+}
+
+void Session::postStreamMenuAction(StreamMenuState::Action action, int argument)
+{
+    if (!m_StreamInputReady.load() || m_StreamControlsEnded.load()) return;
+    SDL_Event event = StreamMenuState::actionEvent(m_StreamMenuSerial, action, argument);
+    if (SDL_PushEvent(&event) < 0)
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Could not queue stream menu action: %s", SDL_GetError());
+}
+
+QVariantList Session::streamKeyCombos() const
+{
+    QVariantList result;
+    const auto& combos = StreamKeys::combos();
+    for (int i = 0; i < combos.size(); i++) {
+        result.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("id"), QString::fromLatin1(combos[i].id)},
+            {QStringLiteral("label"), QCoreApplication::translate("StreamKeys", combos[i].label)},
+            {QStringLiteral("keys"), QString::fromLatin1(combos[i].keysText)},
+        });
+    }
+    return result;
+}
+
+bool Session::exclusiveFullscreenAvailable()
+{
+#ifdef Q_OS_DARWIN
+    // Moonlight never uses modesetting fullscreen on macOS (see initialize()).
+    return false;
+#else
+    return true;
+#endif
+}
+
+bool Session::cmdAsCtrl() const
+{
+#ifdef Q_OS_DARWIN
+    return m_Preferences && m_Preferences->macCmdAsCtrl;
+#else
+    return false;
+#endif
+}
+
+void Session::sendStreamKeyCombo(int index) { postStreamMenuAction(StreamMenuState::ActionSendKeys, index); }
+void Session::setStreamWindowMode(int mode) { postStreamMenuAction(StreamMenuState::ActionSetWindowMode, mode); }
+void Session::quitStream() { postStreamMenuAction(StreamMenuState::ActionQuit); }
+void Session::toggleStreamMenuHidden() { postStreamMenuAction(StreamMenuState::ActionToggleHidden); }
+
+void Session::setCmdAsCtrl(bool enabled)
+{
+    if (!m_Preferences) return;
+    if (m_Preferences->macCmdAsCtrl != enabled) {
+        m_Preferences->macCmdAsCtrl = enabled;
+        m_Preferences->save();
+        emit m_Preferences->macCmdAsCtrlChanged();
+        emit streamMenuChanged();
+    }
+    postStreamMenuAction(StreamMenuState::ActionSetCmdAsCtrl, enabled ? 1 : 0);
+}
+
+void Session::prepareStreamMenuWindow(QWindow* window)
+{
+#ifdef Q_OS_DARWIN
+    // Qt and SDL share the main thread on macOS, so the SDL window is safe to query.
+    void* streamWindow = nullptr;
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (m_Window && SDL_GetWindowWMInfo(m_Window, &info) && info.subsystem == SDL_SYSWM_COCOA)
+        streamWindow = (void*)info.info.cocoa.window;
+    StreamMenuMac::keepAboveFullscreen(window, streamWindow);
+#else
+    Q_UNUSED(window);
+#endif
+}
+
+void Session::applyStreamMenuAction(StreamMenuState::Action action, int argument)
+{
+    switch (action) {
+    case StreamMenuState::ActionSendKeys:
+        m_InputHandler->sendKeyCombo(argument);
+        break;
+    case StreamMenuState::ActionSetWindowMode: {
+        const Uint32 flags = StreamMenuState::sdlFlagsForMode(argument, exclusiveFullscreenAvailable());
+        // Remember the fullscreen flavour so Ctrl+Alt+Shift+X toggles back to it.
+        if (flags != 0) m_FullScreenFlag = flags;
+        // The menu cannot stay over exclusive fullscreen; close it first.
+        if (flags == SDL_WINDOW_FULLSCREEN && m_StreamMenuState.isOpen())
+            applyStreamMenuCommand(StreamMenuState::CloseAndReturn);
+        applyWindowMode(flags);
+        m_InputHandler->raiseAllKeys();
+        break;
+    }
+    case StreamMenuState::ActionSetCmdAsCtrl:
+        m_InputHandler->setCmdAsCtrl(argument != 0);
+        break;
+    case StreamMenuState::ActionQuit: {
+        // Same as Ctrl+Alt+Shift+Q: leaves the stream, the machine keeps running.
+        SDL_Event quit{};
+        quit.type = SDL_QUIT;
+        quit.quit.timestamp = SDL_GetTicks();
+        SDL_PushEvent(&quit);
+        break;
+    }
+    case StreamMenuState::ActionToggleHidden:
+        toggleStreamGuestMenuHidden();
+        return;
+    }
+    updateStreamMenu(true);
 }
 
 void Session::toggleStreamMenu() { postStreamMenuCommand(StreamMenuState::Toggle); }
@@ -792,9 +902,21 @@ void Session::updateStreamMenu(bool force)
     SDL_GetWindowSize(m_Window, &width, &height);
     if (index >= 0) SDL_GetDisplayBounds(index, &display);
     const char* name = index >= 0 ? SDL_GetDisplayName(index) : nullptr;
-    const bool userHidden = m_Preferences && m_Preferences->hideStreamGuestMenu;
-    const bool visible = m_StreamMenuAllowed.load() && !userHidden && m_FirstFramePresented.load() && m_RevealComplete.load()
-            && !(flags & SDL_WINDOW_MINIMIZED) && (streamFocused || m_StreamMenuState.isOpen());
+    StreamMenuState::Visibility rules;
+    rules.supported = m_StreamMenuAllowed.load();
+    rules.userHidden = m_Preferences && m_Preferences->hideStreamGuestMenu;
+    rules.firstFrame = m_FirstFramePresented.load();
+    rules.revealed = m_RevealComplete.load();
+    rules.minimized = (flags & SDL_WINDOW_MINIMIZED) != 0;
+    rules.streamFocused = streamFocused;
+    rules.open = m_StreamMenuState.isOpen();
+    int mode = StreamMenuState::modeForWindowFlags(flags);
+    rules.exclusiveFullscreen = mode == StreamMenuState::ModeFullscreen;
+    // Without exclusive fullscreen (macOS) the "Tela cheia" button is the desktop one.
+    if (!exclusiveFullscreenAvailable() && mode == StreamMenuState::ModeFullscreenDesktop)
+        mode = StreamMenuState::ModeFullscreen;
+    m_StreamWindowModeLive.store(mode);
+    const bool visible = StreamMenuState::handleVisible(rules);
     emit streamMenuPresentation(QRect(x, y, width, height), QRect(display.x, display.y, display.w, display.h),
                                  QString::fromUtf8(name ? name : ""), visible, m_StreamMenuState.isOpen());
 }
@@ -819,13 +941,17 @@ void Session::applyStreamMenuPresentation(const QRect& stream, const QRect& disp
         if (!m_MenuGeometryWarning) {
             m_MenuGeometryWarning = true;
             qWarning("Cannot map the stream display to a desktop screen");
-            emit m_StreamGuests->noticeRaised(tr("Could not position guest controls on this display."));
+            if (m_StreamGuests)
+                emit m_StreamGuests->noticeRaised(tr("Could not position guest controls on this display."));
         }
         closeStreamMenu(true);
     }
     visible = visible && !bounds.isEmpty() && m_StreamMenuAllowed.load();
     open = visible && open;
-    if (m_StreamMenuVisible == visible && m_StreamMenuOpen == open && m_StreamMenuBounds == bounds) return;
+    const int mode = m_StreamWindowModeLive.load();
+    if (m_StreamMenuVisible == visible && m_StreamMenuOpen == open && m_StreamMenuBounds == bounds
+            && m_StreamWindowMode == mode) return;
+    m_StreamWindowMode = mode;
     m_StreamMenuVisible = visible;
     m_StreamMenuOpen = open;
     m_StreamMenuBounds = bounds;
@@ -1816,6 +1942,17 @@ void Session::updateOptimalWindowDisplayMode()
 void Session::toggleFullscreen()
 {
     bool fullScreen = !(SDL_GetWindowFlags(m_Window) & m_FullScreenFlag);
+    applyWindowMode(fullScreen ? m_FullScreenFlag : 0);
+}
+
+void Session::applyWindowMode(Uint32 target)
+{
+    const Uint32 current = SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+    if (current == target) return;
+    const bool fullScreen = target != 0;
+    // Switching between two fullscreen flavours may keep the same size, so no
+    // SIZE_CHANGED event would come to recreate the decoder destroyed below.
+    const bool sameSizeSwitch = current != 0 && fullScreen;
 
 #if defined(Q_OS_WIN32) || defined(Q_OS_DARWIN)
     // Destroy the video decoder before toggling full-screen because D3D9 can try
@@ -1833,18 +1970,28 @@ void Session::toggleFullscreen()
 #endif
 
     // Actually enter/leave fullscreen
-    SDL_SetWindowFullscreen(m_Window, fullScreen ? m_FullScreenFlag : 0);
+    SDL_SetWindowFullscreen(m_Window, target);
 
 #ifdef Q_OS_DARWIN
     // SDL on macOS has a bug that causes the window size to be reset to crazy
     // large dimensions when exiting out of true fullscreen mode. We can work
     // around the issue by manually resetting the position and size here.
-    if (!fullScreen && m_FullScreenFlag == SDL_WINDOW_FULLSCREEN) {
+    if (!fullScreen && current == SDL_WINDOW_FULLSCREEN) {
         int x, y, width, height;
         getWindowDimensions(x, y, width, height);
         SDL_SetWindowSize(m_Window, width, height);
         SDL_SetWindowPosition(m_Window, x, y);
     }
+#endif
+
+#if defined(Q_OS_WIN32) || defined(Q_OS_DARWIN)
+    if (sameSizeSwitch) {
+        SDL_Event reset{};
+        reset.type = SDL_RENDER_TARGETS_RESET;
+        SDL_PushEvent(&reset);
+    }
+#else
+    Q_UNUSED(sameSizeSwitch);
 #endif
 
     // Input handler might need to start/stop keyboard grab after changing modes
@@ -2569,7 +2716,28 @@ void Session::execInternal()
             }
             continue;
         }
-        if (m_StreamGuests && m_StreamMenuState.consume(event)) {
+        if (event.type == SDL_USEREVENT && event.user.code == StreamMenuState::ActionEventCode) {
+            StreamMenuState::Action action;
+            int argument = 0;
+            if (StreamMenuState::action(event, m_StreamMenuSerial, action, argument))
+                applyStreamMenuAction(action, argument);
+            continue;
+        }
+        // While the panel is open its own key handling swallows keys, so the
+        // show/hide hotkey must be recognised here as well.
+        if (m_StreamMenuState.isOpen() && event.type == SDL_KEYDOWN && !event.key.repeat &&
+                StreamKeys::isMenuVisibilityHotkey(event.key.keysym.sym, event.key.keysym.scancode, event.key.keysym.mod,
+#ifdef Q_OS_DARWIN
+                                                   true
+#else
+                                                   false
+#endif
+                                                   )) {
+            m_StreamMenuState.consume(event);
+            toggleStreamGuestMenuHidden();
+            continue;
+        }
+        if (m_StreamMenuAllowed.load() && m_StreamMenuState.consume(event)) {
             updateStreamMenu(true);
             continue;
         }

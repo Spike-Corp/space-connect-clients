@@ -47,6 +47,7 @@
 #define SER_SWAPFACEBUTTONS "swapfacebuttons"
 #define SER_CAPTURESYSKEYS "capturesyskeys"
 #define SER_HIDESTREAMGUESTMENU "hidestreamguestmenu"
+#define SER_MACCMDASCTRL "maccmdasctrl"
 #define SER_KEEPAWAKE "keepawake"
 #define SER_MICFORWARDING "micforwarding"
 #define SER_MIC_DEVICE "micdevice"
@@ -151,6 +152,11 @@ void StreamingPreferences::reload()
     captureSysKeysMode = static_cast<CaptureSysKeysMode>(settings.value(SER_CAPTURESYSKEYS,
                                                          static_cast<int>(CaptureSysKeysMode::CSK_OFF)).toInt());
     hideStreamGuestMenu = settings.value(SER_HIDESTREAMGUESTMENU, false).toBool();
+#ifdef Q_OS_DARWIN
+    macCmdAsCtrl = settings.value(SER_MACCMDASCTRL, true).toBool();
+#else
+    macCmdAsCtrl = settings.value(SER_MACCMDASCTRL, false).toBool();
+#endif
     audioConfig = static_cast<AudioConfig>(settings.value(SER_AUDIOCFG,
                                                   static_cast<int>(AudioConfig::AC_STEREO)).toInt());
     videoCodecConfig = static_cast<VideoCodecConfig>(settings.value(SER_VIDEOCFG,
@@ -352,6 +358,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_SWAPFACEBUTTONS, swapFaceButtons);
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_HIDESTREAMGUESTMENU, hideStreamGuestMenu);
+    settings.setValue(SER_MACCMDASCTRL, macCmdAsCtrl);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
     settings.setValue(SER_MICFORWARDING, enableMicForwarding);
     settings.setValue(SER_MIC_DEVICE, micCaptureDeviceName);

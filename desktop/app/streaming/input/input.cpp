@@ -30,6 +30,10 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_DragButton(0),
       m_NumFingersDown(0)
 {
+#ifdef Q_OS_DARWIN
+    m_CmdAsCtrl = prefs.macCmdAsCtrl;
+#endif
+
     // System keys are always captured when running without a DE
     if (!WMUtils::isRunningDesktopEnvironment()) {
         m_CaptureSystemKeysMode = StreamingPreferences::CSK_ALWAYS;
@@ -111,13 +115,13 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     m_SpecialKeyCombos[KeyComboToggleStreamMenu].keyCode = SDLK_o;
     m_SpecialKeyCombos[KeyComboToggleStreamMenu].scanCode = SDL_SCANCODE_O;
     m_SpecialKeyCombos[KeyComboToggleStreamMenu].enabled =
-            Session::get() && Session::get()->streamGuestControlsAvailable();
+            Session::get() && Session::get()->streamMenuAvailable();
 
     m_SpecialKeyCombos[KeyComboToggleGuestMenuHidden].keyCombo = KeyComboToggleGuestMenuHidden;
     m_SpecialKeyCombos[KeyComboToggleGuestMenuHidden].keyCode = SDLK_h;
     m_SpecialKeyCombos[KeyComboToggleGuestMenuHidden].scanCode = SDL_SCANCODE_H;
     m_SpecialKeyCombos[KeyComboToggleGuestMenuHidden].enabled =
-            Session::get() && Session::get()->streamGuestControlsAvailable();
+            Session::get() && Session::get()->streamMenuAvailable();
 
     m_OldIgnoreDevices = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
     m_OldIgnoreDevicesExcept = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT);
