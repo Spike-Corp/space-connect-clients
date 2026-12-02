@@ -3317,6 +3317,10 @@ Se só quer tirar o atalho deste app sem apagar a VM, use &quot;Delete PC&quot; 
         <source>Cmd+C, Cmd+V, Cmd+Z… arrive as Ctrl+C, Ctrl+V, Ctrl+Z. Turn off to use Cmd as the Windows key. Option is always Alt.</source>
         <translation>Cmd+C, Cmd+V, Cmd+Z… chegam como Ctrl+C, Ctrl+V, Ctrl+Z. Desligue para usar o Cmd como tecla Windows. Option é sempre Alt.</translation>
     </message>
+    <message>
+        <source>My keys (stream side menu)</source>
+        <translation>Minhas teclas (menu lateral do stream)</translation>
+    </message>
 </context>
 <context>
     <name>StreamGuestController</name>
@@ -3620,6 +3624,30 @@ Se só quer tirar o atalho deste app sem apagar a VM, use &quot;Delete PC&quot; 
     <message>
         <source>Minimize</source>
         <translation>Minimizar</translation>
+    </message>
+    <message>
+        <source>My keys</source>
+        <translation>Minhas teclas</translation>
+    </message>
+    <message>
+        <source>Done editing</source>
+        <translation>Concluir edição</translation>
+    </message>
+    <message>
+        <source>Edit my keys</source>
+        <translation>Editar minhas teclas</translation>
+    </message>
+    <message>
+        <source>Create a key</source>
+        <translation>Criar uma tecla</translation>
+    </message>
+    <message>
+        <source>Leave and quit the app on the remote PC</source>
+        <translation>Sair e encerrar o app no Windows remoto</translation>
+    </message>
+    <message>
+        <source>Closes the streamed app; the machine stays on</source>
+        <translation>Fecha o app transmitido; a máquina continua ligada</translation>
     </message>
 </context>
 <context>
@@ -4129,6 +4157,73 @@ Se só quer tirar o atalho deste app sem apagar a VM, use &quot;Delete PC&quot; 
     <message>
         <source>Print Screen</source>
         <translation>Print Screen</translation>
+    </message>
+</context>
+<context>
+    <name>CustomKeyEditor</name>
+    <message>
+        <source>(no key)</source>
+        <translation>(sem tecla)</translation>
+    </message>
+    <message>
+        <source>Pick a key (only Win can be used alone).</source>
+        <translation>Escolha uma tecla (só o Win pode ficar sozinho).</translation>
+    </message>
+    <message>
+        <source>You can save up to %1 keys.</source>
+        <translation>Você pode salvar até %1 teclas.</translation>
+    </message>
+    <message>
+        <source>This key cannot be sent.</source>
+        <translation>Essa tecla não pode ser enviada.</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Editar</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Excluir</translation>
+    </message>
+    <message>
+        <source>Add key</source>
+        <translation>Adicionar tecla</translation>
+    </message>
+    <message>
+        <source>Limit of %1 keys reached</source>
+        <translation>Limite de %1 teclas atingido</translation>
+    </message>
+    <message>
+        <source>Name (optional)</source>
+        <translation>Nome (opcional)</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Tecla</translation>
+    </message>
+    <message>
+        <source>Press the keys now… (Esc cancels)</source>
+        <translation>Aperte as teclas agora… (Esc cancela)</translation>
+    </message>
+    <message>
+        <source>Record from keyboard</source>
+        <translation>Gravar pelo teclado</translation>
+    </message>
+    <message>
+        <source>On a Mac, Cmd and system shortcuts do not reach the recorder: click Win/Ctrl/Alt/Shift and pick the key in the list.</source>
+        <translation>No Mac, o Cmd e os atalhos do sistema não chegam na gravação: clique em Win/Ctrl/Alt/Shift e escolha a tecla na lista.</translation>
+    </message>
+    <message>
+        <source>Nothing selected</source>
+        <translation>Nada selecionado</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Salvar</translation>
     </message>
 </context>
 </TS>

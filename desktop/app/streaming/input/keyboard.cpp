@@ -34,10 +34,16 @@ void SdlInputHandler::sendKeyCombo(int index)
 {
     const auto& combos = StreamKeys::combos();
     if (index < 0 || index >= combos.size()) return;
+    sendKeys(combos[index].keys, combos[index].id);
+}
+
+void SdlInputHandler::sendKeys(const QVector<short>& keys, const char* what)
+{
+    if (keys.isEmpty()) return;
     // Nothing physically held may leak into the synthetic combo.
     raiseAllKeys();
-    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Sending side-menu key combo: %s", combos[index].id);
-    for (const auto& stroke : StreamKeys::strokes(combos[index])) {
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Sending side-menu key combo: %s", what);
+    for (const auto& stroke : StreamKeys::strokes(keys)) {
         LiSendKeyboardEvent(0x8000 | stroke.vk, stroke.down ? KEY_ACTION_DOWN : KEY_ACTION_UP, stroke.modifiers);
     }
 }

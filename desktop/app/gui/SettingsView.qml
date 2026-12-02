@@ -1415,6 +1415,19 @@ Flickable {
                                   : qsTr("Hides the side menu (Windows keys, screen, guests) shown while streaming. You can also toggle it live with Ctrl+Alt+Shift+H.")
                 }
 
+                Label {
+                    width: parent.width
+                    text: qsTr("My keys (stream side menu)")
+                    font.pointSize: 12
+                    wrapMode: Text.Wrap
+                }
+
+                CustomKeyEditor {
+                    objectName: "settingsCustomKeys"
+                    width: parent.width
+                    store: StreamingPreferences
+                }
+
                 SpaceCheckBox {
                     id: macCmdAsCtrlCheck
                     visible: Qt.platform.os === "osx" || Qt.platform.os === "macos"

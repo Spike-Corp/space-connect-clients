@@ -109,6 +109,8 @@ class Session : public QObject
     Q_PROPERTY(int streamWindowMode READ streamWindowMode NOTIFY streamMenuChanged)
     Q_PROPERTY(bool exclusiveFullscreenAvailable READ exclusiveFullscreenAvailable CONSTANT)
     Q_PROPERTY(bool cmdAsCtrl READ cmdAsCtrl NOTIFY streamMenuChanged)
+    Q_PROPERTY(QVariantList customKeys READ customKeys NOTIFY streamMenuChanged)
+    Q_PROPERTY(bool quitAppAvailable READ quitAppAvailable CONSTANT)
 
     friend class SdlInputHandler;
     friend class DeferredSessionCleanupTask;
@@ -151,6 +153,19 @@ public:
     Q_INVOKABLE void setStreamWindowMode(int mode);
     Q_INVOKABLE void setCmdAsCtrl(bool enabled);
     Q_INVOKABLE void quitStream();
+    // Leaves and also quits the app on the host, reusing Moonlight's "quit app
+    // after stream" routine. Not offered for managed desktops (which skip it).
+    Q_INVOKABLE void quitStreamAndApp();
+    bool quitAppAvailable() const { return !m_ManagedDesktop; }
+    // "Minhas teclas" (stored in StreamingPreferences, same API as there).
+    QVariantList customKeys() const;
+    Q_INVOKABLE QVariantList customKeyChoices() const;
+    Q_INVOKABLE int validateCustomKey(int index, int modifiers, int vk) const;
+    Q_INVOKABLE int saveCustomKey(int index, const QString& name, int modifiers, int vk);
+    Q_INVOKABLE void removeCustomKey(int index);
+    Q_INVOKABLE int vkFromQtKey(int qtKey) const;
+    Q_INVOKABLE int maxCustomKeys() const;
+    Q_INVOKABLE void sendStreamCustomKey(int index);
     Q_INVOKABLE void toggleStreamMenuHidden();
     // macOS: keep the menu above native (Spaces) and SDL fullscreen windows.
     Q_INVOKABLE void prepareStreamMenuWindow(QWindow* window);
@@ -331,6 +346,7 @@ private:
     bool m_StreamMenuVisible = false, m_StreamMenuOpen = false;
     int m_StreamWindowMode = StreamMenuState::ModeWindowed;
     std::atomic_int m_StreamWindowModeLive{StreamMenuState::ModeWindowed};
+    std::atomic_bool m_QuitAppRequested{false};
     bool m_MenuGeometryWarning = false;
     NvApp m_App;
     SDL_Window* m_Window;

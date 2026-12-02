@@ -286,6 +286,82 @@ private slots:
         QVERIFY(!StreamMenuState::command(e, 7, command));
     }
 
+    // ---- User-defined keys ("Minhas teclas") ----
+    void customKeyValidation() {
+        using namespace StreamKeys;
+        QCOMPARE(validateCustomKey(ModCtrl | ModShift, VkEscape), CustomOk);
+        QCOMPARE(validateCustomKey(0, 0x41), CustomOk);                 // plain "A"
+        QCOMPARE(validateCustomKey(ModMeta, 0), CustomOk);              // Win alone
+        QCOMPARE(validateCustomKey(ModCtrl, 0), CustomNeedsKey);        // modifiers only
+        QCOMPARE(validateCustomKey(ModMeta | ModShift, 0), CustomNeedsKey);
+        QCOMPARE(validateCustomKey(0, 0), CustomNeedsKey);
+        QCOMPARE(validateCustomKey(0, VkLControl), CustomInvalidKey);   // modifier as the key
+        QCOMPARE(validateCustomKey(0, 0x07), CustomInvalidKey);
+        QCOMPARE(validateCustomKey(0x10, 0x41), CustomInvalidKey);
+        // F1-F24, arrows, PrtSc are selectable.
+        QCOMPARE(keyName(0x70), QStringLiteral("F1"));
+        QCOMPARE(keyName(0x87), QStringLiteral("F24"));
+        QCOMPARE(keyName(0x25), QStringLiteral("Left"));
+        QCOMPARE(keyName(VkSnapshot), QStringLiteral("PrtSc"));
+        QSet<short> seen;
+        for (const auto& c : keyChoices()) { QVERIFY(!seen.contains(c.vk)); seen.insert(c.vk); QVERIFY(modifierFor(c.vk) == 0); }
+    }
+
+    void customKeySendsModifiersThenKeyAndReleasesInReverse() {
+        using namespace StreamKeys;
+        const CustomKey key{QStringLiteral("Salvar tudo"), char(ModCtrl | ModShift), 0x53};
+        QCOMPARE(customKeySequence(key), (QVector<short>{VkLControl, VkLShift, 0x53}));
+        QCOMPARE(customKeyText(key), QStringLiteral("Ctrl + Shift + S"));
+        const QVector<Stroke> expected = {{VkLControl, true, 0x02}, {VkLShift, true, 0x03}, {0x53, true, 0x03},
+                                          {0x53, false, 0x03}, {VkLShift, false, 0x02}, {VkLControl, false, 0x00}};
+        QCOMPARE(strokes(customKeySequence(key)), expected);
+        const CustomKey all{QString(), char(ModCtrl | ModAlt | ModShift | ModMeta), 0x70};
+        QCOMPARE(customKeyText(all), QStringLiteral("Ctrl + Alt + Shift + Win + F1"));
+        QCOMPARE(strokes(customKeySequence(all)).last().modifiers, char(0));
+        const CustomKey win{QString(), char(ModMeta), 0};
+        QCOMPARE(customKeySequence(win), QVector<short>{VkLWin});
+        char m; short vk;
+        unpackCustomKey(packCustomKey(char(ModCtrl | ModMeta), 0x87), m, vk);
+        QCOMPARE(int(m), ModCtrl | ModMeta);
+        QCOMPARE(vk, short(0x87));
+    }
+
+    void customKeysRoundTripAndRejectGarbage() {
+        using namespace StreamKeys;
+        const QVector<CustomKey> keys = {
+            {QStringLiteral("Salvar"), char(ModCtrl), 0x53},
+            {QStringLiteral("Ação ✓ \"aspas\""), char(ModMeta), 0},
+            {QString(), 0, 0x7B},
+        };
+        QCOMPARE(parseCustomKeys(serializeCustomKeys(keys)), keys);
+        QVERIFY(parseCustomKeys(QString()).isEmpty());
+        QVERIFY(parseCustomKeys(QStringLiteral("not json")).isEmpty());
+        QVERIFY(parseCustomKeys(QStringLiteral("{\"n\":1}")).isEmpty());
+        const auto mixed = parseCustomKeys(QStringLiteral(
+            "[{\"n\":\"ok\",\"m\":2,\"k\":65},{\"n\":\"mods\",\"m\":2,\"k\":0},{\"m\":99,\"k\":65},{\"n\":\"x\",\"m\":0,\"k\":999},\"str\"]"));
+        QCOMPARE(mixed.size(), 1);
+        QCOMPARE(mixed.first().name, QStringLiteral("ok"));
+        // Invalid entries are never written and the list is capped.
+        QVector<CustomKey> many;
+        for (int i = 0; i < MaxCustomKeys + 5; i++) many.append({QString::number(i), char(ModCtrl), 0x41});
+        many.insert(3, {QStringLiteral("bad"), char(ModCtrl), 0});
+        const auto capped = parseCustomKeys(serializeCustomKeys(many));
+        QCOMPARE(capped.size(), MaxCustomKeys);
+        for (const auto& k : capped) QVERIFY(k.name != QStringLiteral("bad"));
+        const QString longName(100, QLatin1Char('x'));
+        QCOMPARE(parseCustomKeys(serializeCustomKeys({{longName, 0, 0x41}})).first().name.size(), MaxCustomNameLength);
+    }
+
+    void physicalKeyCaptureMapsQtKeys() {
+        QCOMPARE(StreamKeys::vkFromQtKey(Qt::Key_A), short(0x41));
+        QCOMPARE(StreamKeys::vkFromQtKey(Qt::Key_7), short(0x37));
+        QCOMPARE(StreamKeys::vkFromQtKey(Qt::Key_F24), short(0x87));
+        QCOMPARE(StreamKeys::vkFromQtKey(Qt::Key_Escape), short(0x1B));
+        QCOMPARE(StreamKeys::vkFromQtKey(Qt::Key_Control), short(0));
+        for (int k : {Qt::Key_A, Qt::Key_9, Qt::Key_F13, Qt::Key_Down, Qt::Key_Print, Qt::Key_Backslash})
+            QVERIFY(!StreamKeys::keyName(StreamKeys::vkFromQtKey(k)).isEmpty());
+    }
+
     void placementHandlesScaledAndNegativeOriginDisplays_data() {
         QTest::addColumn<QRect>("stream");
         QTest::addColumn<QRect>("native");

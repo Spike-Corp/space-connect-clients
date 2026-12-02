@@ -43,7 +43,39 @@ int indexOf(const char* id);
 // Press every key in order, then release in reverse order, tracking the
 // modifier flags the same way the normal keyboard path does.
 QVector<Stroke> strokes(const Combo& combo);
+QVector<Stroke> strokes(const QVector<short>& keys);
 char modifierFor(short vk);
+
+// ---- User-defined keys ("Minhas teclas") ----
+// Modifiers use the Modifier bits above (ModMeta = Win). vk 0 = modifiers only,
+// which is valid just for Win alone (opens Start).
+struct CustomKey
+{
+    QString name;
+    char modifiers = 0;
+    short vk = 0;
+    bool operator==(const CustomKey& o) const { return name == o.name && modifiers == o.modifiers && vk == o.vk; }
+};
+constexpr int MaxCustomKeys = 20;
+constexpr int MaxCustomNameLength = 40;
+enum CustomKeyError { CustomOk = 0, CustomNeedsKey = 1, CustomTooMany = 2, CustomInvalidKey = 3 };
+
+struct KeyChoice { short vk; const char* name; };
+// Keys the user can pick from a list (letters, digits, F1-F24, arrows, editing keys...).
+const QVector<KeyChoice>& keyChoices();
+QString keyName(short vk);
+CustomKeyError validateCustomKey(char modifiers, short vk);
+// Ctrl, Alt, Shift, Win, then the key.
+QVector<short> customKeySequence(const CustomKey& key);
+QString customKeyText(const CustomKey& key); // e.g. "Ctrl + Shift + Esc"
+// Compact JSON for the preferences. Parsing drops invalid entries and caps at MaxCustomKeys.
+QString serializeCustomKeys(const QVector<CustomKey>& keys);
+QVector<CustomKey> parseCustomKeys(const QString& data);
+// Packs a key into one int for the SDL user event (and back).
+int packCustomKey(char modifiers, short vk);
+void unpackCustomKey(int packed, char& modifiers, short& vk);
+// Physical-key capture helper (Qt::Key -> VK), 0 when unsupported.
+short vkFromQtKey(int qtKey);
 
 // macOS keyboard mapping. Cmd is SDL's GUI modifier.
 // cmdAsCtrl: Cmd behaves as Ctrl in the VM (Cmd+C -> Ctrl+C).

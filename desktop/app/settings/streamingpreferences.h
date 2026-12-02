@@ -16,6 +16,16 @@ public:
 
     Q_INVOKABLE void save();
 
+    // "Minhas teclas": user-defined key combos sent from the stream side menu.
+    // Each entry: {index, name, label, keys, modifiers, vk}. Codes: StreamKeys::CustomKeyError.
+    QVariantList customKeys() const;
+    Q_INVOKABLE QVariantList customKeyChoices() const;
+    Q_INVOKABLE int validateCustomKey(int index, int modifiers, int vk) const;
+    Q_INVOKABLE int saveCustomKey(int index, const QString& name, int modifiers, int vk);
+    Q_INVOKABLE void removeCustomKey(int index);
+    Q_INVOKABLE int vkFromQtKey(int qtKey) const;
+    Q_INVOKABLE int maxCustomKeys() const;
+
     void reload();
 
     enum AudioConfig
@@ -142,6 +152,7 @@ public:
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
     Q_PROPERTY(bool hideStreamGuestMenu MEMBER hideStreamGuestMenu NOTIFY hideStreamGuestMenuChanged)
     Q_PROPERTY(bool macCmdAsCtrl MEMBER macCmdAsCtrl NOTIFY macCmdAsCtrlChanged)
+    Q_PROPERTY(QVariantList customKeys READ customKeys NOTIFY customStreamKeysChanged)
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
 
     Q_INVOKABLE bool retranslate();
@@ -187,6 +198,8 @@ public:
     bool hideStreamGuestMenu;
     // macOS only: Cmd reaches the Windows VM as Ctrl (Cmd+C -> Ctrl+C). Ignored elsewhere.
     bool macCmdAsCtrl;
+    // Serialized with StreamKeys::serializeCustomKeys().
+    QString customStreamKeys;
 
 signals:
     void displayModeChanged();
@@ -221,6 +234,7 @@ signals:
     void captureSysKeysModeChanged();
     void hideStreamGuestMenuChanged();
     void macCmdAsCtrlChanged();
+    void customStreamKeysChanged();
     void keepAwakeChanged();
     void enableMicForwardingChanged();
     void micCaptureDeviceNameChanged();

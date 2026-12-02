@@ -23,7 +23,7 @@ bool StreamMenuState::action(const SDL_Event& event, Uint32 sessionId, Action& a
     if (event.type != SDL_USEREVENT || event.user.code != ActionEventCode || event.user.windowID != sessionId)
         return false;
     const auto value = reinterpret_cast<uintptr_t>(event.user.data1);
-    if (value > ActionToggleHidden) return false;
+    if (value > ActionSendCustomKey) return false;
     action = static_cast<Action>(value);
     argument = static_cast<int>(reinterpret_cast<intptr_t>(event.user.data2));
     return true;

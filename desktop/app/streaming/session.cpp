@@ -582,6 +582,7 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
     static std::atomic<Uint32> nextMenuSerial{0};
     do { m_StreamMenuSerial = ++nextMenuSerial; } while (!m_StreamMenuSerial);
     connect(this, &Session::streamMenuPresentation, this, &Session::applyStreamMenuPresentation);
+    connect(m_Preferences, &StreamingPreferences::customStreamKeysChanged, this, &Session::streamMenuChanged);
     // The side menu (Windows keys, screen mode, session, shortcuts) is offered to
     // every session, owner or guest; only its guests section depends on ownership.
     m_StreamMenuAllowed.store(StreamMenuState::menuSupported(QGuiApplication::platformName()));
@@ -743,6 +744,36 @@ bool Session::cmdAsCtrl() const
 void Session::sendStreamKeyCombo(int index) { postStreamMenuAction(StreamMenuState::ActionSendKeys, index); }
 void Session::setStreamWindowMode(int mode) { postStreamMenuAction(StreamMenuState::ActionSetWindowMode, mode); }
 void Session::quitStream() { postStreamMenuAction(StreamMenuState::ActionQuit); }
+void Session::quitStreamAndApp()
+{
+    if (!quitAppAvailable()) return;
+    m_QuitAppRequested.store(true);
+    postStreamMenuAction(StreamMenuState::ActionQuit);
+}
+
+QVariantList Session::customKeys() const { return m_Preferences ? m_Preferences->customKeys() : QVariantList(); }
+QVariantList Session::customKeyChoices() const { return m_Preferences ? m_Preferences->customKeyChoices() : QVariantList(); }
+int Session::validateCustomKey(int index, int modifiers, int vk) const
+{
+    return m_Preferences ? m_Preferences->validateCustomKey(index, modifiers, vk) : int(StreamKeys::CustomInvalidKey);
+}
+int Session::saveCustomKey(int index, const QString& name, int modifiers, int vk)
+{
+    return m_Preferences ? m_Preferences->saveCustomKey(index, name, modifiers, vk) : int(StreamKeys::CustomInvalidKey);
+}
+void Session::removeCustomKey(int index) { if (m_Preferences) m_Preferences->removeCustomKey(index); }
+int Session::vkFromQtKey(int qtKey) const { return StreamKeys::vkFromQtKey(qtKey); }
+int Session::maxCustomKeys() const { return StreamKeys::MaxCustomKeys; }
+
+void Session::sendStreamCustomKey(int index)
+{
+    if (!m_Preferences) return;
+    const auto keys = StreamKeys::parseCustomKeys(m_Preferences->customStreamKeys);
+    if (index < 0 || index >= keys.size()) return;
+    // Pack the combo now so the SDL thread never reads the preferences.
+    postStreamMenuAction(StreamMenuState::ActionSendCustomKey,
+                         StreamKeys::packCustomKey(keys[index].modifiers, keys[index].vk));
+}
 void Session::toggleStreamMenuHidden() { postStreamMenuAction(StreamMenuState::ActionToggleHidden); }
 
 void Session::setCmdAsCtrl(bool enabled)
@@ -794,6 +825,8 @@ void Session::applyStreamMenuAction(StreamMenuState::Action action, int argument
         break;
     case StreamMenuState::ActionQuit: {
         // Same as Ctrl+Alt+Shift+Q: leaves the stream, the machine keeps running.
+        // Drop the panel first; cleanup then releases capture and raises all keys.
+        m_StreamMenuState.close(false);
         SDL_Event quit{};
         quit.type = SDL_QUIT;
         quit.quit.timestamp = SDL_GetTicks();
@@ -803,6 +836,12 @@ void Session::applyStreamMenuAction(StreamMenuState::Action action, int argument
     case StreamMenuState::ActionToggleHidden:
         toggleStreamGuestMenuHidden();
         return;
+    case StreamMenuState::ActionSendCustomKey: {
+        StreamKeys::CustomKey key;
+        StreamKeys::unpackCustomKey(argument, key.modifiers, key.vk);
+        m_InputHandler->sendKeys(StreamKeys::customKeySequence(key), "custom");
+        break;
+    }
     }
     updateStreamMenu(true);
 }
@@ -1701,7 +1740,7 @@ private:
                 !m_Session->m_UnexpectedTermination &&
                 !connectionCancelled(m_Session->m_ConnectionCancellation) &&
                 !m_Session->m_ManagedDesktop &&
-                m_Session->m_Preferences->quitAppAfter;
+                (m_Session->m_Preferences->quitAppAfter || m_Session->m_QuitAppRequested.load());
 
         // Notify the UI
         if (shouldQuit) {

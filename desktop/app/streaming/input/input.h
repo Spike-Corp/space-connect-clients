@@ -109,6 +109,7 @@ public:
 
     // Sends a Windows key combo from the side menu (press in order, release in reverse).
     void sendKeyCombo(int index);
+    void sendKeys(const QVector<short>& keys, const char* what);
     void handleTouchTimerEvent(const SDL_Event& event);
 
     void notifyMouseLeave();

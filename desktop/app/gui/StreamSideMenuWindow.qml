@@ -27,6 +27,8 @@ Window {
     readonly property string comboPrefix: macOS ? "Ctrl+Option+Shift+" : "Ctrl+Alt+Shift+"
     readonly property string hideShortcutText: macOS ? "Cmd+Shift+M" : "Ctrl+Alt+Shift+H"
     property string lastSent: ""
+    property bool editingCustomKeys: false
+    readonly property var customKeys: session && session.customKeys ? session.customKeys : []
     transientParent: null
     title: qsTr("Space Connect — Menu")
     color: "transparent"
@@ -57,6 +59,12 @@ Window {
         lastSent = combo.keys
         session.sendStreamKeyCombo(combo.index)
         // Give keyboard and mouse back to the stream so the result can be used right away.
+        session.closeStreamMenu(true)
+    }
+    function sendCustom(key) {
+        if (!session) return
+        lastSent = key.keys
+        session.sendStreamCustomKey(key.index)
         session.closeStreamMenu(true)
     }
     onOpenedChanged: { if (opened) Qt.callLater(focusPanel); Qt.callLater(keepOnTop) }
@@ -215,6 +223,50 @@ Window {
                         id: sections
                         width: scroll.availableWidth
                         spacing: 10
+
+                        // ---- My keys (user-defined, saved in the preferences) ----
+                        SectionTitle { text: qsTr("My keys"); visible: !menu.confirming }
+                        Grid {
+                            visible: !menu.confirming && menu.customKeys.length > 0
+                            width: parent.width
+                            columns: 2
+                            spacing: 8
+                            Repeater {
+                                objectName: "customKeysList"
+                                model: menu.customKeys
+                                delegate: MenuButton {
+                                    objectName: "customKey_" + modelData.index
+                                    width: (sections.width - 8) / 2
+                                    text: modelData.label
+                                    hint: modelData.name.length > 0 ? modelData.keys : ""
+                                    Accessible.name: modelData.label + " (" + modelData.keys + ")"
+                                    onClicked: menu.sendCustom(modelData)
+                                }
+                            }
+                        }
+                        MenuButton {
+                            objectName: "customKeysEditToggle"
+                            width: parent.width
+                            visible: !menu.confirming
+                            text: menu.editingCustomKeys ? qsTr("Done editing") : (menu.customKeys.length > 0 ? qsTr("Edit my keys") : qsTr("Create a key"))
+                            onClicked: menu.editingCustomKeys = !menu.editingCustomKeys
+                        }
+                        Loader {
+                            objectName: "customKeysEditorLoader"
+                            width: parent.width
+                            active: menu.editingCustomKeys && !menu.confirming
+                            visible: active
+                            sourceComponent: CustomKeyEditor {
+                                width: sections.width
+                                store: menu.session
+                                macOS: menu.macOS
+                                bodyPointSize: menu.bodyPointSize
+                                foreground: brand.foreground
+                                muted: brand.muted
+                                danger: brand.danger
+                                Component.onCompleted: if (menu.customKeys.length === 0) startEdit(-1)
+                            }
+                        }
 
                         // ---- Guests (owner only) ----
                         Column {
@@ -400,6 +452,14 @@ Window {
                                 text: qsTr("Leave stream")
                                 hint: qsTr("Disconnects; the machine stays on · %1").arg(menu.comboPrefix + "Q")
                                 onClicked: menu.session.quitStream()
+                            }
+                            MenuButton {
+                                objectName: "streamQuitApp"
+                                width: parent.width
+                                visible: !!menu.session && !!menu.session.quitAppAvailable
+                                text: qsTr("Leave and quit the app on the remote PC")
+                                hint: qsTr("Closes the streamed app; the machine stays on")
+                                onClicked: menu.session.quitStreamAndApp()
                             }
                             MenuButton {
                                 objectName: "streamMenuHide"

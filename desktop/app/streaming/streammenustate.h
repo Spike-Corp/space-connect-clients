@@ -17,7 +17,7 @@ public:
 
     // Side-menu actions (keys, window mode, Cmd->Ctrl, quit) travel to the SDL
     // loop as their own user event so the menu never touches SDL from Qt code.
-    enum Action { ActionSendKeys, ActionSetWindowMode, ActionSetCmdAsCtrl, ActionQuit, ActionToggleHidden };
+    enum Action { ActionSendKeys, ActionSetWindowMode, ActionSetCmdAsCtrl, ActionQuit, ActionToggleHidden, ActionSendCustomKey };
     static constexpr int ActionEventCode = 106;
     static SDL_Event actionEvent(Uint32 sessionId, Action action, int argument = 0);
     static bool action(const SDL_Event& event, Uint32 sessionId, Action& action, int& argument);

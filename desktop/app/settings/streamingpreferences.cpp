@@ -1,4 +1,5 @@
 #include "streamingpreferences.h"
+#include "streaming/streamkeys.h"
 #include "utils.h"
 
 #include <QSettings>
@@ -48,6 +49,7 @@
 #define SER_CAPTURESYSKEYS "capturesyskeys"
 #define SER_HIDESTREAMGUESTMENU "hidestreamguestmenu"
 #define SER_MACCMDASCTRL "maccmdasctrl"
+#define SER_CUSTOMSTREAMKEYS "customstreamkeys"
 #define SER_KEEPAWAKE "keepawake"
 #define SER_MICFORWARDING "micforwarding"
 #define SER_MIC_DEVICE "micdevice"
@@ -152,6 +154,7 @@ void StreamingPreferences::reload()
     captureSysKeysMode = static_cast<CaptureSysKeysMode>(settings.value(SER_CAPTURESYSKEYS,
                                                          static_cast<int>(CaptureSysKeysMode::CSK_OFF)).toInt());
     hideStreamGuestMenu = settings.value(SER_HIDESTREAMGUESTMENU, false).toBool();
+    customStreamKeys = settings.value(SER_CUSTOMSTREAMKEYS, QString()).toString();
 #ifdef Q_OS_DARWIN
     macCmdAsCtrl = settings.value(SER_MACCMDASCTRL, true).toBool();
 #else
@@ -359,6 +362,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_HIDESTREAMGUESTMENU, hideStreamGuestMenu);
     settings.setValue(SER_MACCMDASCTRL, macCmdAsCtrl);
+    settings.setValue(SER_CUSTOMSTREAMKEYS, customStreamKeys);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
     settings.setValue(SER_MICFORWARDING, enableMicForwarding);
     settings.setValue(SER_MIC_DEVICE, micCaptureDeviceName);
@@ -419,3 +423,66 @@ int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool
 
     return qRound(resolutionFactor * frameRateFactor) * 1000;
 }
+
+QVariantList StreamingPreferences::customKeys() const
+{
+    QVariantList result;
+    const auto keys = StreamKeys::parseCustomKeys(customStreamKeys);
+    for (int i = 0; i < keys.size(); i++) {
+        const QString text = StreamKeys::customKeyText(keys[i]);
+        result.append(QVariantMap{
+            {QStringLiteral("index"), i},
+            {QStringLiteral("name"), keys[i].name},
+            {QStringLiteral("label"), keys[i].name.isEmpty() ? text : keys[i].name},
+            {QStringLiteral("keys"), text},
+            {QStringLiteral("modifiers"), int(keys[i].modifiers)},
+            {QStringLiteral("vk"), int(keys[i].vk)},
+        });
+    }
+    return result;
+}
+
+QVariantList StreamingPreferences::customKeyChoices() const
+{
+    QVariantList result;
+    for (const auto& choice : StreamKeys::keyChoices())
+        result.append(QVariantMap{{QStringLiteral("vk"), int(choice.vk)}, {QStringLiteral("name"), QString::fromUtf8(choice.name)}});
+    return result;
+}
+
+int StreamingPreferences::validateCustomKey(int index, int modifiers, int vk) const
+{
+    if (modifiers < 0 || modifiers > 0x0F || vk < 0 || vk > 0xFF) return StreamKeys::CustomInvalidKey;
+    const int error = StreamKeys::validateCustomKey(char(modifiers), short(vk));
+    if (error != StreamKeys::CustomOk) return error;
+    const int count = StreamKeys::parseCustomKeys(customStreamKeys).size();
+    if ((index < 0 || index >= count) && count >= StreamKeys::MaxCustomKeys) return StreamKeys::CustomTooMany;
+    return StreamKeys::CustomOk;
+}
+
+int StreamingPreferences::saveCustomKey(int index, const QString& name, int modifiers, int vk)
+{
+    const int error = validateCustomKey(index, modifiers, vk);
+    if (error != StreamKeys::CustomOk) return error;
+    auto keys = StreamKeys::parseCustomKeys(customStreamKeys);
+    const StreamKeys::CustomKey key{name.trimmed().left(StreamKeys::MaxCustomNameLength), char(modifiers), short(vk)};
+    if (index >= 0 && index < keys.size()) keys[index] = key;
+    else keys.append(key);
+    customStreamKeys = StreamKeys::serializeCustomKeys(keys);
+    save();
+    emit customStreamKeysChanged();
+    return StreamKeys::CustomOk;
+}
+
+void StreamingPreferences::removeCustomKey(int index)
+{
+    auto keys = StreamKeys::parseCustomKeys(customStreamKeys);
+    if (index < 0 || index >= keys.size()) return;
+    keys.removeAt(index);
+    customStreamKeys = StreamKeys::serializeCustomKeys(keys);
+    save();
+    emit customStreamKeysChanged();
+}
+
+int StreamingPreferences::vkFromQtKey(int qtKey) const { return StreamKeys::vkFromQtKey(qtKey); }
+int StreamingPreferences::maxCustomKeys() const { return StreamKeys::MaxCustomKeys; }

@@ -45,6 +45,41 @@ TestCase {
         property bool exclusiveFullscreenAvailable: true
         property bool cmdAsCtrl: true
         property var sentCombos: []
+        property var customKeys: []
+        property var sentCustom: []
+        property bool quitAppAvailable: true
+        property int appQuits: 0
+        function customKeyChoices() { return [{vk: 0x41, name: "A"}, {vk: 0x1B, name: "Esc"}, {vk: 0x70, name: "F1"}] }
+        function maxCustomKeys() { return 2 }
+        function vkFromQtKey(k) { return k === Qt.Key_A ? 0x41 : (k === Qt.Key_F1 ? 0x70 : 0) }
+        function keysText(m, vk) {
+            var p = []
+            if (m & 2) p.push("Ctrl"); if (m & 4) p.push("Alt"); if (m & 1) p.push("Shift"); if (m & 8) p.push("Win")
+            if (vk) p.push(vk === 0x41 ? "A" : vk === 0x1B ? "Esc" : "F1")
+            return p.join(" + ")
+        }
+        function validateCustomKey(index, m, vk) {
+            if (vk === 0 && m !== 8) return 1
+            if ((index < 0 || index >= customKeys.length) && customKeys.length >= maxCustomKeys()) return 2
+            return 0
+        }
+        function saveCustomKey(index, name, m, vk) {
+            var e = validateCustomKey(index, m, vk)
+            if (e) return e
+            var list = customKeys.slice()
+            var key = {name: name, modifiers: m, vk: vk, keys: keysText(m, vk), label: name.length ? name : keysText(m, vk)}
+            if (index >= 0 && index < list.length) list[index] = key; else list.push(key)
+            for (var i = 0; i < list.length; i++) list[i].index = i
+            customKeys = list
+            return 0
+        }
+        function removeCustomKey(index) {
+            var list = customKeys.slice(); list.splice(index, 1)
+            for (var i = 0; i < list.length; i++) list[i].index = i
+            customKeys = list
+        }
+        function sendStreamCustomKey(index) { var s = sentCustom.slice(); s.push(index); sentCustom = s }
+        function quitStreamAndApp() { appQuits++ }
         property int requestedMode: -1
         property int quits: 0
         signal streamMenuChanged()
@@ -95,6 +130,10 @@ TestCase {
         stream.exclusiveFullscreenAvailable = true
         stream.cmdAsCtrl = true
         stream.quits = 0
+        stream.customKeys = []
+        stream.sentCustom = []
+        stream.quitAppAvailable = true
+        stream.appQuits = 0
         stream.streamGuests = guests
     }
 
@@ -290,5 +329,97 @@ TestCase {
         findChild(menu, "streamMenuHide").clicked()
         tryCompare(menu, "visible", false)
         compare(stream.streamGuestMenuHidden, true)
+    }
+
+    function test_my_keys_create_edit_send_and_delete() {
+        stream.streamMenuOpen = true
+        var menu = createMenu()
+        tryCompare(menu, "visible", true)
+        var toggle = findChild(menu, "customKeysEditToggle")
+        verify(toggle.visible)
+        toggle.clicked()
+        var editor = findChild(menu, "customKeysEditorLoader").item
+        verify(editor)
+        // Opens straight into "new key" when there are none.
+        compare(editor.editIndex, -1)
+        // Modifiers only: rejected.
+        findChild(editor, "customKeyName").text = "Salvar tudo"
+        editor.modifiers = editor.modCtrl | editor.modShift
+        findChild(editor, "customKeySave").clicked()
+        compare(editor.error, 1)
+        verify(findChild(editor, "customKeyError").visible)
+        compare(stream.customKeys.length, 0)
+        // Pick a key from the list.
+        editor.vk = 0x41
+        compare(findChild(editor, "customKeyPreview").text, "Ctrl + Shift + A")
+        findChild(editor, "customKeySave").clicked()
+        compare(editor.error, 0)
+        compare(stream.customKeys.length, 1)
+        compare(editor.editIndex, -2)
+        // Win alone is allowed.
+        editor.startEdit(-1)
+        editor.modifiers = editor.modWin
+        editor.vk = 0
+        findChild(editor, "customKeySave").clicked()
+        compare(stream.customKeys.length, 2)
+        // Limit (mock = 2).
+        verify(!findChild(editor, "customKeyAdd").enabled)
+        editor.startEdit(-1)
+        editor.vk = 0x70
+        findChild(editor, "customKeySave").clicked()
+        compare(editor.error, 2)
+        editor.editIndex = -2
+        // Edit the first one.
+        editor.startEdit(0)
+        compare(findChild(editor, "customKeyName").text, "Salvar tudo")
+        compare(editor.modifiers, editor.modCtrl | editor.modShift)
+        editor.vk = 0x1B
+        findChild(editor, "customKeySave").clicked()
+        compare(stream.customKeys[0].keys, "Ctrl + Shift + Esc")
+        // Buttons in "My keys" send through the session and close the panel.
+        var list = findChild(menu, "customKeysList")
+        compare(list.count, 2)
+        compare(list.itemAt(0).text, "Salvar tudo")
+        list.itemAt(1).clicked()
+        compare(stream.sentCustom, [1])
+        compare(stream.streamMenuOpen, false)
+        // Delete.
+        stream.streamMenuOpen = true
+        editor.store.removeCustomKey(0)
+        compare(stream.customKeys.length, 1)
+        compare(findChild(menu, "customKeysList").count, 1)
+    }
+
+    function test_custom_key_capture_from_physical_keyboard() {
+        stream.streamMenuOpen = true
+        var menu = createMenu()
+        tryCompare(menu, "visible", true)
+        findChild(menu, "customKeysEditToggle").clicked()
+        var editor = findChild(menu, "customKeysEditorLoader").item
+        editor.macOS = false
+        editor.capturing = true
+        verify(!editor.captureKey(Qt.Key_Control, Qt.ControlModifier))
+        compare(editor.capturing, true)
+        verify(editor.captureKey(Qt.Key_F1, Qt.ControlModifier | Qt.MetaModifier))
+        compare(editor.vk, 0x70)
+        compare(editor.modifiers, editor.modCtrl | editor.modWin)
+        compare(editor.capturing, false)
+        // macOS: Cmd (Control) and Control (Meta) both mean Ctrl.
+        editor.macOS = true
+        verify(editor.captureKey(Qt.Key_A, Qt.MetaModifier | Qt.ShiftModifier))
+        compare(editor.modifiers, editor.modCtrl | editor.modShift)
+        compare(editor.vk, 0x41)
+    }
+
+    function test_quit_app_only_when_available() {
+        stream.streamMenuOpen = true
+        var menu = createMenu()
+        tryCompare(menu, "visible", true)
+        var quitApp = findChild(menu, "streamQuitApp")
+        verify(quitApp.visible)
+        quitApp.clicked()
+        compare(stream.appQuits, 1)
+        stream.quitAppAvailable = false
+        compare(quitApp.visible, false)
     }
 }
