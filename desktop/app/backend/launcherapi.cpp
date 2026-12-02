@@ -1287,7 +1287,7 @@ void LauncherApi::uploadFileToVm(const QString& localFilePath)
     });
 }
 
-#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
+#if defined(Q_OS_WIN) || defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
 namespace {
 // Extrai o wav embutido (qrc) pra um arquivo temporário, uma vez por processo.
 // PlaySound/paplay não tocam direto de recurso Qt.
@@ -1381,6 +1381,8 @@ void LauncherApi::playNotifySound()
     const QString aplay = QStandardPaths::findExecutable(QStringLiteral("aplay"));
     if (!aplay.isEmpty())
         QProcess::startDetached(aplay, {wav});
+#elif defined(Q_OS_MACOS)
+    QProcess::startDetached(QStringLiteral("/usr/bin/afplay"), {wav});
 #endif
 }
 

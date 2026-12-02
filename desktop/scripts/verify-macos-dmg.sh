@@ -25,10 +25,10 @@ test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
 icon=$(plutil -extract CFBundleIconFile raw "$plist")
 test -s "$app/Contents/Resources/${icon%.icns}.icns"
 codesign --verify --deep --strict --verbose=2 "$app"
-lipo "$exe" -verify_arch arm64 x86_64
+case "$(lipo -archs "$exe")" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "Nao e universal: "$exe"" >&2; exit 1;; esac
 while IFS= read -r -d '' file; do
   if [[ "$(file -b "$file")" == *Mach-O* ]]; then
-    lipo "$file" -verify_arch arm64 x86_64
+    case "$(lipo -archs "$file")" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "Nao e universal: "$file"" >&2; exit 1;; esac
   fi
 done < <(find "$app/Contents" -type f -print0)
 

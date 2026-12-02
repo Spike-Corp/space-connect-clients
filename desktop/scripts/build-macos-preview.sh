@@ -29,12 +29,18 @@ if [[ ${#qmakes[@]} -eq 0 ]]; then
   qmakes=("$tools/qt/6.7.3"/*/bin/qmake)
 fi
 [[ ${#qmakes[@]} -eq 1 ]] || fail "Qt 6.7.3 não encontrado de forma unívoca na pasta privada do build."
+# SDKs novos do Xcode (macOS 27+) não trazem mais o AGL.framework, mas o Qt 6.7.3
+# ainda o pede no link. O app não usa AGL: tira a referência da cópia privada do Qt.
+qtroot="${qmakes[0]%/bin/qmake}"
+grep -rlI -e "-framework AGL" "$qtroot/mkspecs" $(find "$qtroot/lib" -name "*.prl") 2>/dev/null | while read -r f; do
+  sed -i '' 's/-framework AGL//g' "$f"
+done
 if [[ ! -x "$tools/npm/node_modules/.bin/create-dmg" ]]; then
   npm install --prefix "$tools/npm" --no-audit --no-fund --no-save create-dmg@7.1.0
 fi
 export PATH="${qmakes[0]%/*}:$tools/npm/node_modules/.bin:$PATH"
 [[ "$(qmake -query QT_VERSION)" == 6.7.3 ]] || fail "Versão inesperada do Qt."
-lipo "$(qmake -query QT_INSTALL_LIBS)/QtCore.framework/QtCore" -verify_arch arm64 x86_64
+case "$(lipo -archs "$(qmake -query QT_INSTALL_LIBS)/QtCore.framework/QtCore")" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "Nao e universal: "$(qmake -query QT_INSTALL_LIBS)/QtCore.framework/QtCore"" >&2; exit 1;; esac
 lrelease app/languages/qml_pt_BR.ts app/languages/qml_pt.ts
 
 version=$(tr -d '[:space:]' < app/version.txt)
